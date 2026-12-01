@@ -9,6 +9,7 @@ interface HandnoteDB extends DBSchema {
   notes: { key: string; value: Note; indexes: { sectionId: string } };
   pdfs: { key: string; value: { id: string; data: ArrayBuffer; type: string } };
   images: { key: string; value: { id: string; data: ArrayBuffer; type: string } };
+  settings: { key: string; value: { key: string; value: unknown } };
 }
 
 export class StorageFullError extends Error {
@@ -24,8 +25,8 @@ let dbPromise: Promise<IDBPDatabase<HandnoteDB>> | null = null;
 
 function db(): Promise<IDBPDatabase<HandnoteDB>> {
   if (!dbPromise) {
-    // 版1：ノートとPDF。版2：貼り付けた画像の置き場を足す（前の版のデータはそのまま）
-    dbPromise = openDB<HandnoteDB>(DB_NAME, 2, {
+    // 版1：ノートとPDF。版2：貼り付けた画像の置き場。版3：設定（つないだフォルダなど）。前の版のデータはそのまま
+    dbPromise = openDB<HandnoteDB>(DB_NAME, 3, {
       upgrade(d, oldVersion) {
         if (oldVersion < 1) {
           d.createObjectStore('notebooks', { keyPath: 'id' });
@@ -34,6 +35,7 @@ function db(): Promise<IDBPDatabase<HandnoteDB>> {
           d.createObjectStore('pdfs', { keyPath: 'id' });
         }
         if (oldVersion < 2) d.createObjectStore('images', { keyPath: 'id' });
+        if (oldVersion < 3) d.createObjectStore('settings', { keyPath: 'key' });
       },
     });
   }
@@ -44,7 +46,7 @@ function isQuota(e: unknown): boolean {
   return e instanceof DOMException && (e.name === 'QuotaExceededError' || e.code === 22);
 }
 
-async function put<S extends 'notebooks' | 'sections' | 'notes' | 'pdfs' | 'images'>(
+async function put<S extends 'notebooks' | 'sections' | 'notes' | 'pdfs' | 'images' | 'settings'>(
   store: S, value: HandnoteDB[S]['value'],
 ): Promise<void> {
   try {
@@ -111,6 +113,13 @@ export async function putPdf(data: Blob): Promise<string> {
   await put('pdfs', { id, data: await blobBytes(data), type: data.type || 'application/pdf' });
   return id;
 }
+/** 設定（つないだフォルダなど、この端末だけのもの） */
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  return (await (await db()).get('settings', key))?.value as T | undefined;
+}
+export async function setSetting(key: string, value: unknown): Promise<void> { await put('settings', { key, value }); }
+export async function deleteSetting(key: string): Promise<void> { await (await db()).delete('settings', key); }
+
 /** 貼り付けた画像を保存して id を返す */
 export async function putImage(data: Blob): Promise<string> {
   const id = newId();

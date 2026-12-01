@@ -4,7 +4,8 @@ import { listNotebooks, saveNotebook } from '../storage/db';
 import { NOTEBOOK_COLORS, spineTone } from './labels';
 import { cleanTitle, TITLE_MAX } from './title';
 import { icon } from '../ui/icons';
-import { runExport, runImport } from './transfer';
+import { offerNewer, runExport, runImport } from './transfer';
+import { connectFolder, folderSupported, linkState, newerInFolder, notebookChanged, resumePermission } from './folder-link';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -109,6 +110,38 @@ export async function openShelf(root: HTMLElement, nav: { openNotebook(id: strin
   root.append(header, status);
   if (opts?.message) status.textContent = opts.message;
 
+  // ---- PC：OneDrive のフォルダとのつながり ----
+  if (folderSupported()) {
+    const link = btn('', () => void linkClicked(), 'btn btn-link');
+    tools.prepend(link);
+    const showLink = async () => {
+      const st = await linkState();
+      link.textContent = st.kind === 'none' ? 'OneDriveのフォルダとつなぐ'
+        : st.kind === 'needs-permission' ? '自動保存を再開' : `自動保存中：${st.name}`;
+      link.classList.toggle('is-ready', st.kind === 'ready');
+      link.classList.toggle('btn-primary', st.kind === 'needs-permission');
+      link.title = st.kind === 'ready' ? 'このフォルダに自動で保存しています。押すと別のフォルダにつなぎ直せます' : link.textContent;
+      return st;
+    };
+    const checkNewer = async (force = false) => {
+      const msg = await offerNewer(root, await newerInFolder(force));
+      if (msg) await openShelf(root, nav, { message: msg });
+    };
+    async function linkClicked() {
+      const st = await linkState();
+      if (st.kind === 'needs-permission') {
+        if (await resumePermission()) { status.textContent = '自動保存を再開しました'; await showLink(); await checkNewer(true); }
+        return;
+      }
+      if (await connectFolder(notebooks.map(n => n.id))) {
+        status.textContent = 'フォルダにつなぎました。これから自動で保存します';
+        await showLink();
+        await checkNewer(true);
+      }
+    }
+    void showLink().then(st => { if (st.kind === 'ready') void checkNewer(); });
+  }
+
   async function exportAll() {
     if (!notebooks.length) { status.textContent = '書き出すノートブックがありません'; return; }
     status.textContent = '書き出しています…';
@@ -202,6 +235,7 @@ export async function openShelf(root: HTMLElement, nav: { openNotebook(id: strin
       if (!t) { title.focus(); return; }
       const nb: Notebook = { id: newId(), title: t, color, kind, createdAt: Date.now() };
       await saveNotebook(nb);
+      notebookChanged(nb.id);
       dlg.close();
       nav.openNotebook(nb.id);
     });

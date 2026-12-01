@@ -9,6 +9,8 @@ import { createPdfNote } from '../pdf/pdf-doc';
 import { nextSectionLabel, spineTone } from './labels';
 import { askTitle, btn, confirmDanger, el, renameBtn } from './shelf';
 import { runExport } from './transfer';
+import { notebookChanged, notebookRemoved } from './folder-link';
+import { notebookUpdatedAt } from '../storage/folder-sync';
 
 const BACKGROUNDS: { value: Background; name: string }[] = [
   { value: 'plain', name: '無地' },
@@ -76,6 +78,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     status.textContent = 'PDFを読み込んでいます…';
     try {
       const note = await importPdfNote(pdfTarget.id, f);
+      notebookChanged(notebookId);
       nav.openNote(note.id);
     } catch (e) {
       status.textContent = (e as Error).message;
@@ -90,6 +93,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     const s: Section = { id: newId(), notebookId, order, label };
     try {
       await saveSection(s);
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -113,6 +117,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     if (!t || t === nb!.title) return;
     try {
       await saveNotebook({ ...nb!, title: t });
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -127,6 +132,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     const next = { ...s, label: t };
     try {
       await saveSection(next);
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -140,6 +146,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     if (!t || t === n.title) return;
     try {
       await saveNote({ ...n, title: t });
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -155,7 +162,9 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     });
     if (!ok) return;
     try {
+      const last = (await notebookUpdatedAt(notebookId)) ?? 0;
       await deleteNotebook(notebookId);
+      await notebookRemoved(notebookId, last);
       nav.openShelf();
     } catch (e) {
       status.textContent = (e as Error).message;
@@ -172,6 +181,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     if (!ok) return;
     try {
       await deleteSection(s.id);
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -189,6 +199,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     if (!ok) return;
     try {
       await deleteNote(n.id);
+      notebookChanged(notebookId);
     } catch (e) {
       status.textContent = (e as Error).message;
       return;
@@ -234,6 +245,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
         const note = newBlankNote(s.id, title, b.value);
         try {
           await saveNote(note);
+          notebookChanged(notebookId);
           nav.openNote(note.id);
         } catch (e) {
           status.textContent = (e as Error).message;

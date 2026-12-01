@@ -278,3 +278,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .pimg-handle.sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
 .pimg-handle.se { right: -11px; bottom: -11px; cursor: nwse-resize; }
 .image-delete { position: absolute; z-index: 5; min-height: 34px; padding: 0 14px; border-radius: 17px; }
+
+/* PC：OneDrive のフォルダとのつながり */
+.btn-link.is-ready { border-color: rgb(201 168 106 / 0.5); color: var(--brass); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

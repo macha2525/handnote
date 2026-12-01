@@ -2,6 +2,7 @@ import type { Note, Page, Stroke, StrokePoint, TextBox } from '../model/types';
 import { A4 } from '../model/types';
 import { newId } from '../model/ids';
 import { deleteImage, getNote, getPdf, putImage, saveNote } from '../storage/db';
+import { noteChanged } from '../shelf/folder-link';
 import { openPdf, insertBlankPageAfter, visiblePageRange, type PdfDoc } from '../pdf/pdf-doc';
 import { History, type InkOp } from '../ink/history';
 import { attachInkInput, type InputState } from '../ink/input';
@@ -95,7 +96,10 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
       : '保存できませんでした。もう一度書くと保存し直します';
     banner.hidden = false;
   });
-  autosave.onSaved(() => { banner.hidden = true; });
+  autosave.onSaved(() => {
+    banner.hidden = true;
+    void noteChanged(note.id); // PC でフォルダにつないでいれば、少し後にフォルダへも書く
+  });
 
   const toolbar = createToolbar({
     title: note.title,
