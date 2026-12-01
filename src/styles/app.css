@@ -106,6 +106,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .btn-danger:hover { background: var(--danger-fill); filter: brightness(1.12); }
 .btn-danger-quiet { color: var(--danger); border-color: rgb(242 160 168 / 0.35); }
 .bar .btn-primary { margin-left: auto; }
+.bar-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.bar-actions .btn-primary { margin-left: 0; }
 .btn-icon { width: 42px; padding: 0; display: inline-grid; place-items: center; }
 .btn-icon svg { width: 18px; height: 18px; }
 .note-item .btn-icon { width: 34px; min-height: 34px; }
@@ -113,7 +115,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .btn-small { min-height: 34px; padding: 0 12px; font-size: 13px; }
 .dialog-message { margin: 0 0 18px; line-height: 1.8; color: var(--on-glass-muted); }
 .btn:active, .tb-btn:active, .spine:active { transform: translateY(1px); }
-.status { padding: 10px 24px 0; margin: 0; color: var(--danger); font-weight: 600; }
+.status { padding: 10px 24px 0; margin: 0; color: var(--on-glass); font-weight: 600; letter-spacing: 0.04em; }
 .status:empty { display: none; }
 .empty { padding: 40px 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; color: var(--on-glass-muted); }
 .empty p { margin: 0; }

@@ -105,6 +105,10 @@ export async function putPdf(data: Blob): Promise<string> {
   await put('pdfs', { id, data: await blobBytes(data), type: data.type || 'application/pdf' });
   return id;
 }
+/** 読み込み用：決まった id で PDF を保存する（同じ id があれば置き換え） */
+export async function putPdfWithId(id: string, data: Blob): Promise<void> {
+  await put('pdfs', { id, data: await blobBytes(data), type: data.type || 'application/pdf' });
+}
 export async function getPdf(id: string): Promise<Blob | undefined> {
   const rec = await (await db()).get('pdfs', id);
   return rec ? new Blob([rec.data], { type: rec.type }) : undefined;

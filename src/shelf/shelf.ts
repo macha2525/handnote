@@ -4,6 +4,7 @@ import { listNotebooks, saveNotebook } from '../storage/db';
 import { NOTEBOOK_COLORS, spineTone } from './labels';
 import { cleanTitle, TITLE_MAX } from './title';
 import { icon } from '../ui/icons';
+import { runExport, runImport } from './transfer';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -86,14 +87,50 @@ export function confirmDanger(root: HTMLElement, opts: { title: string; message:
 }
 
 /** 本棚：ノートブックを背表紙のように左寄せで並べる */
-export async function openShelf(root: HTMLElement, nav: { openNotebook(id: string): void }): Promise<void> {
+export async function openShelf(root: HTMLElement, nav: { openNotebook(id: string): void }, opts?: { message?: string }): Promise<void> {
   root.replaceChildren();
   root.className = 'screen shelf';
   const notebooks = await listNotebooks();
 
   const header = el('header', 'bar glass');
-  header.append(el('h1', 'bar-title', '本棚'), btn('新しいノートブック', () => showCreate(), 'btn btn-primary'));
-  root.append(header);
+  const tools = el('div', 'bar-actions');
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.zip,application/zip';
+  fileInput.hidden = true;
+  tools.append(
+    btn('全部書き出す', () => void exportAll(), 'btn'),
+    btn('読み込む', () => fileInput.click(), 'btn'),
+    btn('新しいノートブック', () => showCreate(), 'btn btn-primary'),
+  );
+  header.append(el('h1', 'bar-title', '本棚'), tools, fileInput);
+  const status = el('div', 'status');
+  status.setAttribute('role', 'status');
+  root.append(header, status);
+  if (opts?.message) status.textContent = opts.message;
+
+  async function exportAll() {
+    if (!notebooks.length) { status.textContent = '書き出すノートブックがありません'; return; }
+    status.textContent = '書き出しています…';
+    try {
+      status.textContent = (await runExport(root, { title: null })) ?? '';
+    } catch (e) {
+      status.textContent = `書き出せませんでした（${(e as Error).message}）`;
+    }
+  }
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!f) return;
+    status.textContent = '読み込んでいます…';
+    let msg: string;
+    try {
+      msg = await runImport(root, f);
+    } catch (e) {
+      msg = `読み込めませんでした（${(e as Error).message}）`;
+    }
+    await openShelf(root, nav, { message: msg });
+  });
 
   const body = el('main', 'shelf-body');
   root.append(body);

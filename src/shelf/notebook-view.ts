@@ -8,6 +8,7 @@ import {
 import { createPdfNote } from '../pdf/pdf-doc';
 import { nextSectionLabel, spineTone } from './labels';
 import { askTitle, btn, confirmDanger, el, renameBtn } from './shelf';
+import { runExport } from './transfer';
 
 const BACKGROUNDS: { value: Background; name: string }[] = [
   { value: 'plain', name: '無地' },
@@ -55,6 +56,7 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     heading,
     renameBtn('ノートブックの名前を変える', () => renameNotebook()),
     btn(`${unit}を足す`, () => addSection(), 'btn btn-primary'),
+    btn('この1冊を書き出す', () => void exportThis(), 'btn'),
     btn('ノートブックを削除', () => removeNotebook(), 'btn btn-danger-quiet'),
   );
   const status = el('div', 'status');
@@ -95,6 +97,15 @@ export async function openNotebookView(root: HTMLElement, notebookId: string, na
     sections = [...sections, s];
     await render();
     list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function exportThis() {
+    status.textContent = '書き出しています…';
+    try {
+      status.textContent = (await runExport(root, { ids: [notebookId], title: nb!.title })) ?? '';
+    } catch (e) {
+      status.textContent = `書き出せませんでした（${(e as Error).message}）`;
+    }
   }
 
   async function renameNotebook() {
