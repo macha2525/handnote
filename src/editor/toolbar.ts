@@ -6,7 +6,7 @@ import {
   type Pen, type RackDef,
 } from './pens';
 
-export type Tool = 'pen' | 'highlighter' | 'memo-pen' | 'memo-marker' | 'eraser';
+export type Tool = 'pen' | 'highlighter' | 'memo-pen' | 'memo-marker' | 'text' | 'eraser';
 
 export const ERASER_RADIUS = 10;
 
@@ -32,7 +32,7 @@ function loadEraserMode(): EraserMode {
 function saveEraserMode(m: EraserMode): void {
   try { localStorage.setItem(ERASER_MODE_KEY, m); } catch { /* 保存できなくても動く */ }
 }
-type DrawTool = Exclude<Tool, 'eraser'>;
+type DrawTool = 'pen' | 'highlighter' | 'memo-pen' | 'memo-marker';
 const RACK_NAME: Record<DrawTool, string> = { pen: 'ペン', highlighter: '蛍光ペン', 'memo-pen': '暗記ペン', 'memo-marker': '暗記マーカー' };
 const RACK_DEF: Record<DrawTool, RackDef> = { pen: PEN_RACK, highlighter: HIGHLIGHTER_RACK, 'memo-pen': MEMO_PEN_RACK, 'memo-marker': MEMO_MARKER_RACK };
 const isMarker = (k: DrawTool) => k === 'highlighter' || k === 'memo-marker';
@@ -83,6 +83,8 @@ export function createToolbar(opts: {
   onSheet?(on: boolean): void;
   onRevealAll?(): void;
   onHideAll?(): void;
+  /** 道具が変わったとき */
+  onToolChange?(tool: Tool): void;
 }): Toolbar {
   // ペン立てと蛍光ペン立て。中身・選択中・ボタンの並びをそれぞれ持つ
   interface Rack { def: RackDef; list: Pen[]; id: string; el: HTMLElement; add: HTMLButtonElement; }
@@ -235,6 +237,7 @@ export function createToolbar(opts: {
   }
 
   const eraserBtn = button('消', '消しゴム（もう一度押すとペンに戻る）', () => toggleEraser());
+  const textBtn = iconButton('text', '文字（ページをタップして打つ）', () => select('text'), 'tb-text');
 
   // ---- 暗記用と赤シート ----
   const memoLabel = document.createElement('span');
@@ -251,6 +254,9 @@ export function createToolbar(opts: {
     refresh();
     opts.onSheet?.(on);
   }
+  // 消しゴムの種類は、消しゴムを選んでいる間だけ「消」の下に浮かべて出す（道具バーの高さを変えない）
+  const eraseModes = document.createElement('div');
+  eraseModes.className = 'erase-modes glass';
   const eraserBtns = ERASER_MODES.map(m => {
     const b = button(m.name, m.title, () => {
       state.eraserMode = m.value; saveEraserMode(m.value); select('eraser');
@@ -258,6 +264,8 @@ export function createToolbar(opts: {
     b.dataset.value = m.value;
     return b;
   });
+
+  eraseModes.append(...eraserBtns);
 
   const undo = iconButton('undo', '元に戻す', opts.onUndo);
   const redo = iconButton('redo', 'やり直す', opts.onRedo);
@@ -278,8 +286,8 @@ export function createToolbar(opts: {
   // tb-draw：書く道具。赤シートの間は隠れる
   const draw = <T extends HTMLElement>(e: T) => { e.classList.add('tb-draw'); return e; };
   el.append(back, title, draw(sep()), draw(racks.pen.el), draw(sep()), draw(racks.highlighter.el), draw(sep()),
-    draw(memoLabel), draw(racks['memo-pen'].el), draw(racks['memo-marker'].el), draw(sep()), draw(eraserBtn),
-    ...eraserBtns.map(draw), sep(), undo, redo, sep(), addPage, importPdf, sep(),
+    draw(memoLabel), draw(racks['memo-pen'].el), draw(racks['memo-marker'].el), draw(sep()), draw(textBtn), draw(eraserBtn),
+    eraseModes, sep(), undo, redo, sep(), addPage, importPdf, sep(),
     sheetBtn, revealAll, hideAll, fileInput, panel);
 
   function refresh() {
@@ -293,11 +301,10 @@ export function createToolbar(opts: {
     sheetBtn.classList.toggle('is-on', state.sheet);
     revealAll.hidden = hideAll.hidden = !state.sheet;
     eraserBtn.classList.toggle('is-on', state.tool === 'eraser');
-    for (const b of eraserBtns) {
-      b.classList.toggle('is-on', state.tool === 'eraser' && b.dataset.value === state.eraserMode);
-      // 消しゴムの種類は、消しゴムを選んでいるときだけ出す（道具バーを1段に収めるため）
-      b.hidden = state.tool !== 'eraser';
-    }
+    textBtn.classList.toggle('is-on', state.tool === 'text');
+    for (const b of eraserBtns) b.classList.toggle('is-on', state.tool === 'eraser' && b.dataset.value === state.eraserMode);
+    eraseModes.hidden = state.tool !== 'eraser' || state.sheet;
+    if (!eraseModes.hidden) eraseModes.style.left = `${eraserBtn.offsetLeft}px`;
     // パネル
     const cur = currentOf(panelKind);
     const palette = racks[panelKind].def.palette;
@@ -314,7 +321,7 @@ export function createToolbar(opts: {
     delBtn.disabled = racks[panelKind].list.length <= 1;
   }
   // 消しゴムから戻る先
-  let lastDrawTool: DrawTool = 'pen';
+  let lastDrawTool: Exclude<Tool, 'eraser'> = 'pen';
   function toggleEraser(): Tool {
     select(state.tool === 'eraser' ? lastDrawTool : 'eraser');
     return state.tool;
@@ -326,6 +333,7 @@ export function createToolbar(opts: {
     state.tool = t;
     if (t !== panelKind) closePanel();
     refresh();
+    opts.onToolChange?.(t);
   }
   refresh();
 

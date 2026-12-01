@@ -38,6 +38,8 @@ export function attachInkInput(el: HTMLElement, opts: {
   onStrokeEnd(): void;
   /** 書き始めてすぐ指が増えた（2本指タップや拡大）。書きかけの線は捨てる */
   onStrokeCancel?(): void;
+  /** true のあいだは書かない（文字の道具など）。ページの操作をほかに譲る */
+  ignore?(): boolean;
   /** 画面全体で共有する状態（ページをまたいでもペン検知を引き継ぐ） */
   state?: InputState;
 }): () => void {
@@ -77,6 +79,7 @@ export function attachInkInput(el: HTMLElement, opts: {
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (opts.ignore?.()) return;
     const d = decidePointer(e, state);
     if (state.penSeen) for (const g of group) g.style.touchAction = NAV_TOUCH_ACTION;
     if (d !== 'draw') {
@@ -105,6 +108,7 @@ export function attachInkInput(el: HTMLElement, opts: {
 
   // iPadのSafariでは、touch-action が pan でもペンがスクロールしてしまうので、ペンのタッチだけ止める
   const touchStart = (e: TouchEvent) => {
+    if (opts.ignore?.()) return; // 文字の道具：Pencil のタップで入力欄に入れるようにする
     for (const t of Array.from(e.changedTouches)) {
       if ((t as Touch & { touchType?: string }).touchType === 'stylus') { e.preventDefault(); return; }
     }

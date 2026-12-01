@@ -9,7 +9,13 @@ export type InkTool = 'pen' | 'highlighter';
 /** memo：暗記ペン・暗記マーカーの線（赤シートをオンにすると隠れる） */
 export interface Stroke { id: string; tool: InkTool; color: string; size: number; points: StrokePoint[]; memo?: true; }
 export type PageSource = { type: 'blank' } | { type: 'pdf'; pdfPage: number };
-export interface Page { id: string; source: PageSource; width: number; height: number; strokes: Stroke[]; }
+/** 文字の箱（ページ座標, pt）。from：ページをまたいで続く場合の、前の箱の id */
+export type TextSize = 's' | 'm' | 'l';
+export interface TextBox {
+  id: string; x: number; y: number; w: number; text: string;
+  size: TextSize; color: string; bold: boolean; from?: string;
+}
+export interface Page { id: string; source: PageSource; width: number; height: number; strokes: Stroke[]; texts?: TextBox[]; }
 export interface Note { id: string; sectionId: string; title: string; background: Background; pdfId?: string; pages: Page[]; updatedAt: number; }
 
 /** 白紙ページの大きさ（A4相当, pt） */

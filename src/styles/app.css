@@ -44,7 +44,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .toolbar {
   position: absolute; z-index: 10;
   top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right));
-  display: flex; align-items: center; gap: 2px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 0; flex-wrap: wrap;
   min-height: 56px; padding: 6px 8px; border-radius: 28px;
 }
 .tb-btn {
@@ -62,9 +62,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .tb-swatch { width: 32px; padding: 0; }
 .tb-swatch::after { content: ''; display: block; width: 16px; height: 16px; margin: auto; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
 .tb-size { min-width: 36px; padding: 0 10px; }
-.tb-title { min-height: 40px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--on-glass); cursor: pointer; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 16px; padding: 0 10px; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-title { min-height: 40px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--on-glass); cursor: pointer; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 16px; padding: 0 10px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-title:hover { background: var(--glass-soft-hover); }
-.tb-sep { width: 1px; height: 22px; background: var(--glass-edge); margin: 0 4px; }
+.tb-sep { width: 1px; height: 22px; background: var(--glass-edge); margin: 0 3px; }
 
 .save-error {
   position: absolute; z-index: 11; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 64px);
@@ -230,3 +230,35 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .tb-sheet.is-on { background: var(--danger-fill); color: #fff; }
 /* 赤シートの間は見る専用：書く道具を隠し、そこに「全部めくる」「全部隠す」を出す（道具バーの大きさを変えない） */
 .toolbar.is-sheet .tb-draw { display: none !important; }
+
+/* ---- 文字の箱 ---- */
+.layer.text { pointer-events: none; }
+.layer.text.is-active { pointer-events: auto; cursor: text; }
+.tbox { position: absolute; border-radius: 4px; }
+.tbox-text {
+  display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; overflow: hidden;
+  background: transparent; font-family: var(--font); white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text;
+}
+.layer.text:not(.is-active) .tbox-text { pointer-events: none; }
+/* 文字の道具のときだけ、箱の枠とつまみを見せる */
+.layer.text.is-active .tbox { box-shadow: 0 0 0 1px rgb(143 167 201 / 0.7); }
+.layer.text.is-active .tbox.is-focused { box-shadow: 0 0 0 2px var(--brass); }
+.tbox-grip, .tbox-resize { display: none; position: absolute; touch-action: none; }
+.layer.text.is-active .tbox-grip, .layer.text.is-active .tbox-resize { display: block; }
+.tbox-grip { left: 50%; top: -14px; width: 44px; height: 14px; margin-left: -22px; border-radius: 7px 7px 0 0; background: rgb(143 167 201 / 0.8); cursor: move; }
+.tbox.is-focused .tbox-grip { background: var(--brass); }
+.tbox-resize { right: -7px; top: 50%; width: 14px; height: 32px; margin-top: -16px; border-radius: 7px; background: rgb(143 167 201 / 0.8); cursor: ew-resize; }
+.tbox.is-focused .tbox-resize { background: var(--brass); }
+.text-bar {
+  position: absolute; z-index: 5; transform: translateY(calc(-100% - 20px));
+  display: flex; gap: 2px; align-items: center; padding: 4px 6px; border-radius: 22px; white-space: nowrap;
+}
+.text-bar .tb-btn { min-height: 34px; min-width: 34px; padding: 0 8px; font-size: 13px; }
+.text-bar .tb-swatch { width: 30px; }
+.text-bar.is-below { transform: none; }
+.text-bold { font-weight: 800 !important; }
+
+/* 消しゴムの種類：「消」の下に浮かぶ小さな札 */
+.erase-modes { position: absolute; top: calc(100% + 8px); z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 22px; }
+.erase-modes .tb-btn { min-height: 34px; }

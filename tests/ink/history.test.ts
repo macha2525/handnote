@@ -39,4 +39,15 @@ describe('history', () => {
     while (h.canUndo()) { strokes = h.undo(strokes); n++; }
     expect(n).toBe(200);
   });
+
+  it('a texts step leaves the strokes alone and keeps its before/after for the editor', () => {
+    const h = new History();
+    const strokes = [s('a')];
+    const op = { kind: 'texts' as const, before: [], after: [{ id: 't', x: 0, y: 0, w: 100, text: 'x', size: 'm' as const, color: '#000', bold: false }] };
+    h.push(op);
+    expect(h.peekUndo()).toBe(op);
+    expect(h.undo(strokes)).toEqual(strokes);
+    expect(h.peekRedo()).toBe(op);
+    expect(h.redo(strokes)).toEqual(strokes);
+  });
 });

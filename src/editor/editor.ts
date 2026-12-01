@@ -1,4 +1,4 @@
-import type { Note, Page, Stroke, StrokePoint } from '../model/types';
+import type { Note, Page, Stroke, StrokePoint, TextBox } from '../model/types';
 import { A4 } from '../model/types';
 import { newId } from '../model/ids';
 import { getNote, getPdf, saveNote } from '../storage/db';
@@ -6,6 +6,8 @@ import { openPdf, insertBlankPageAfter, visiblePageRange, type PdfDoc } from '..
 import { History, type InkOp } from '../ink/history';
 import { attachInkInput, type InputState } from '../ink/input';
 import { drawPage, fillStroke } from '../ink/render';
+import { createTextLayer, type TextLayer } from './text-layer';
+import { newTextBox, PAGE_MARGIN, updateBox } from './texts';
 import { coverAt, memoCovers } from '../ink/memo';
 import { MEMO_MARKER_COLOR, MEMO_PEN_COLOR } from './pens';
 import { eraseAt, erasePartAt } from '../ink/eraser';
@@ -37,6 +39,7 @@ interface PageView {
   el: HTMLDivElement;
   under: HTMLCanvasElement | null;
   ink: HTMLCanvasElement | null;
+  text: TextLayer | null;
   detach: (() => void) | null;
 }
 
@@ -97,7 +100,8 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     onRedo: () => step('redo'),
     onAddPage: () => addPage(),
     onImportPdf: f => opts.onImportPdf(f, note),
-    onSheet: () => { revealed.clear(); redrawInk(); },
+    onSheet: () => { revealed.clear(); redrawInk(); renderTexts(); },
+    onToolChange: () => renderTexts(),
     onRevealAll: () => {
       for (const p of note.pages) for (const c of memoCovers(p.strokes)) revealed.add(c.id);
       redrawInk();
@@ -160,7 +164,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
       el.className = 'page';
       el.addEventListener('click', e => reveal(el, e));
       inner.append(el);
-      return { el, under: null, ink: null, detach: null };
+      return { el, under: null, ink: null, text: null, detach: null };
     });
     layout();
   }
@@ -168,6 +172,8 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
   function unmount(v: PageView) {
     v.detach?.();
     v.detach = null;
+    v.text?.destroy();
+    v.text = null;
     // iPadのSafariはキャンバスの画素を早く手放さないとメモリが足りなくなる
     for (const c of [v.under, v.ink]) if (c) { c.width = 0; c.height = 0; c.remove(); }
     v.under = null; v.ink = null;
@@ -204,6 +210,10 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     v.ink = document.createElement('canvas');
     v.ink.className = 'layer ink';
     v.el.append(v.ink);
+    // 文字の層はインクの層の上（白紙ページは紙と罫線をインクの層に描くため、下に置くと隠れる）。
+    // 箱は透明なので線は透けて見え、ペンの道具のときは操作を下に通すので文字の上にも書ける
+    v.text = makeTextLayer(v);
+    v.el.append(v.text.el);
     drawInk(i);
     v.detach = attachPageInput(i);
   }
@@ -233,10 +243,66 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     drawInk(i);
   }
   const redrawInk = () => views.forEach((v, i) => { if (v.ink) drawInk(i); });
+  const renderTexts = () => views.forEach(v => { if (v.text) { if (toolbar.state.tool !== 'text') v.text.blur(); v.text.render(); } });
+
+  // ---- 文字の箱 ----
+  function makeTextLayer(v: PageView): TextLayer {
+    // ページは id で探す（ページを足すと並び順が変わるため）
+    const pageId = note.pages[views.indexOf(v)].id;
+    const index = () => note.pages.findIndex(p => p.id === pageId);
+    return createTextLayer({
+      page: () => note.pages[index()],
+      scale,
+      active: () => toolbar.state.tool === 'text' && !toolbar.state.sheet,
+      setTexts(next, record) {
+        const page = note.pages[index()];
+        if (!page) return;
+        page.texts = next;
+        if (record) {
+          const op: InkOp = { kind: 'texts', before: record.before, after: next };
+          history.push(op); opPage.set(op, page.id);
+        }
+        changed();
+      },
+      overflow: (box, rest, caretAt) => spill(index(), box, rest, caretAt),
+    });
+  }
+  /** はみ出した文字を次のページの一番上の箱へ。次のページが無ければ足す */
+  function spill(i: number, box: TextBox, rest: string, caretAt: number | null) {
+    if (i < 0) return;
+    let added = false;
+    if (i + 1 >= note.pages.length) { note.pages = insertBlankPageAfter(note, i).pages; added = true; }
+    const next = note.pages[i + 1];
+    const list = next.texts ?? [];
+    const cont = list.find(b => b.from === box.id);
+    let id: string;
+    if (cont) {
+      next.texts = updateBox(list, cont.id, { text: rest + cont.text });
+      id = cont.id;
+    } else {
+      const nb = { ...newTextBox(box.x, PAGE_MARGIN, next.width), w: box.w, size: box.size, color: box.color, bold: box.bold, from: box.id, text: rest };
+      next.texts = [...list, nb];
+      id = nb.id;
+    }
+    changed();
+    if (added) buildViews();
+    // 次のページをすぐ用意する（待つと、その間に打った文字が前の箱に入ってしまう）
+    mount(i + 1);
+    const t = views[i + 1].text!;
+    t.render();
+    if (caretAt !== null) {
+      views[i].text?.blur();
+      scroller.scrollTop = tops[i + 1] - PAGE_GAP - 60;
+      refreshRange();
+      t.focus(id, caretAt);
+    }
+    // 貼り付けなどで次のページにも入りきらなければ、さらに次へ
+    t.reflow(id);
+  }
 
   function redrawAll() {
     layout();
-    views.forEach((v, i) => { if (v.ink) { drawInk(i); drawUnder(i); } });
+    views.forEach((v, i) => { if (v.ink) { drawInk(i); drawUnder(i); v.text?.render(); } });
     refreshRange();
   }
 
@@ -282,6 +348,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     return attachInkInput(v.el, {
       state: inputState,
       getScale: scale,
+      ignore: () => toolbar.state.tool === 'text' && !toolbar.state.sheet,
       onStrokeStart(p) {
         const t = toolbar.state;
         if (t.sheet) return; // 赤シートの間は見る専用（タップはめくる操作）
@@ -345,6 +412,11 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     if (i < 0) return;
     const page = note.pages[i];
     page.strokes = dir === 'undo' ? history.undo(page.strokes) : history.redo(page.strokes);
+    if (op.kind === 'texts') {
+      views[i].text?.blur();
+      page.texts = dir === 'undo' ? op.before : op.after;
+      views[i].text?.render();
+    }
     drawInk(i);
     changed();
   }
@@ -468,9 +540,13 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
   const barRo = new ResizeObserver(() => {
     const h = toolbar.el.offsetHeight;
     if (!h || h === lastBarH) return;
+    const delta = lastBarH ? h - lastBarH : 0;
+    const keep = scroller.scrollTop > 0; // 一番上にいるときは、紙が隠れないよう下げる
     lastBarH = h;
     scroller.style.setProperty('--tb-h', `${h}px`);
     layout();
+    // 道具バーの高さが変わっても、見ている紙の位置は動かさない
+    if (keep && delta) scroller.scrollTop += delta;
     refreshRange();
   });
   barRo.observe(toolbar.el);
