@@ -6,6 +6,8 @@ import { openPdf, insertBlankPageAfter, visiblePageRange, type PdfDoc } from '..
 import { History, type InkOp } from '../ink/history';
 import { attachInkInput, type InputState } from '../ink/input';
 import { drawPage, fillStroke } from '../ink/render';
+import { coverAt, memoCovers } from '../ink/memo';
+import { MEMO_MARKER_COLOR, MEMO_PEN_COLOR } from './pens';
 import { eraseAt, erasePartAt } from '../ink/eraser';
 import { createAutosave } from './autosave';
 import { TapGesture, type TapTouch } from './tap-gesture';
@@ -95,6 +97,12 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     onRedo: () => step('redo'),
     onAddPage: () => addPage(),
     onImportPdf: f => opts.onImportPdf(f, note),
+    onSheet: () => { revealed.clear(); redrawInk(); },
+    onRevealAll: () => {
+      for (const p of note.pages) for (const c of memoCovers(p.strokes)) revealed.add(c.id);
+      redrawInk();
+    },
+    onHideAll: () => { revealed.clear(); redrawInk(); },
     onRename: async () => {
       const t = await askTitle(root, { title: 'ノートの名前を変える', label: '名前', value: note.title });
       if (!t || t === note.title) return;
@@ -150,6 +158,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     views = note.pages.map(() => {
       const el = document.createElement('div');
       el.className = 'page';
+      el.addEventListener('click', e => reveal(el, e));
       inner.append(el);
       return { el, under: null, ink: null, detach: null };
     });
@@ -172,7 +181,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     const ctx = v.ink.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, v.ink.width, v.ink.height);
-    drawPage(ctx, page, note.background, ps);
+    drawPage(ctx, page, note.background, ps, toolbar.state.sheet ? { covers: memoCovers(page.strokes), revealed } : undefined);
   }
 
   function drawUnder(i: number) {
@@ -208,6 +217,22 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
       for (let i = a; i <= b && i < views.length; i++) mount(i);
     });
   }
+
+  // ---- 赤シート：めくった覆い（画面だけの状態。保存しない） ----
+  const revealed = new Set<string>();
+  function reveal(el: HTMLElement, e: MouseEvent) {
+    if (!toolbar.state.sheet) return;
+    const i = views.findIndex(v => v.el === el);
+    if (i < 0) return;
+    const r = el.getBoundingClientRect();
+    const s = scale();
+    const page = note.pages[i];
+    const c = coverAt(memoCovers(page.strokes), { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s }, page.strokes);
+    if (!c) return;
+    if (revealed.has(c.id)) revealed.delete(c.id); else revealed.add(c.id);
+    drawInk(i);
+  }
+  const redrawInk = () => views.forEach((v, i) => { if (v.ink) drawInk(i); });
 
   function redrawAll() {
     layout();
@@ -259,12 +284,14 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
       getScale: scale,
       onStrokeStart(p) {
         const t = toolbar.state;
+        if (t.sheet) return; // 赤シートの間は見る専用（タップはめくる操作）
         if (t.tool === 'eraser') { beforeErase = note.pages[i].strokes; erasedAny = false; erase(p); return; }
         const page = note.pages[i];
         ps = pixelScale(page, scale());
-        live = t.tool === 'pen'
-          ? { id: newId(), tool: 'pen', color: t.penColor, size: t.penSize, points: [p] }
-          : { id: newId(), tool: 'highlighter', color: t.hlColor, size: t.hlSize, points: [p] };
+        live = t.tool === 'pen' ? { id: newId(), tool: 'pen', color: t.penColor, size: t.penSize, points: [p] }
+          : t.tool === 'highlighter' ? { id: newId(), tool: 'highlighter', color: t.hlColor, size: t.hlSize, points: [p] }
+          : t.tool === 'memo-pen' ? { id: newId(), tool: 'pen', color: MEMO_PEN_COLOR, size: t.memoPenSize, points: [p], memo: true }
+          : { id: newId(), tool: 'highlighter', color: MEMO_MARKER_COLOR, size: t.memoMarkerSize, points: [p], memo: true };
         liveCanvas = document.createElement('canvas');
         liveCanvas.className = 'layer live';
         sizeCanvas(liveCanvas, page, ps);
@@ -272,6 +299,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
         drawLive();
       },
       onStrokeMove(p) {
+        if (toolbar.state.sheet) return;
         if (toolbar.state.tool === 'eraser' && !live) { erase(p); return; }
         if (!live) return;
         live.points.push(p);
@@ -387,7 +415,7 @@ export async function openEditor(root: HTMLElement, noteId: string, opts: Editor
     }
     if (result === 'doubleTap') {
       // 指1本で書ける間（Pencilを使う前）は、ダブルタップは点を2つ打つ操作なので切り替えない
-      if (!inputState.penSeen) return;
+      if (!inputState.penSeen || toolbar.state.sheet) return;
       const t = toolbar.toggleEraser();
       showToast(t === 'eraser' ? '消しゴム' : t === 'highlighter' ? '蛍光ペン' : 'ペン');
     } else if (result) {

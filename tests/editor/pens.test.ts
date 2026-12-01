@@ -79,3 +79,20 @@ describe('highlighter rack', () => {
     expect(PEN_RACK.idKey).not.toBe(HIGHLIGHTER_RACK.idKey);
   });
 });
+
+import { MEMO_MARKER_RACK, MEMO_PEN_RACK } from '../../src/editor/pens';
+
+describe('memo racks', () => {
+  it('memo pen is one orange pen whose color cannot change', () => {
+    const r = parsePens(null, MEMO_PEN_RACK);
+    expect(r).toEqual([{ id: 'mp', color: '#E8742A', size: 2.5 }]);
+    expect(updatePen(r, 'mp', { color: '#000000', size: 4 }, MEMO_PEN_RACK)[0]).toEqual({ id: 'mp', color: '#E8742A', size: 4 });
+    expect(addPen(r, r[0], MEMO_PEN_RACK)).toHaveLength(1);
+    expect(parsePens(JSON.stringify([{ id: 'mp', color: '#123456', size: 3 }]), MEMO_PEN_RACK)[0].color).toBe('#E8742A');
+  });
+  it('memo marker is one green marker with highlighter sizes', () => {
+    const r = parsePens(null, MEMO_MARKER_RACK);
+    expect(r[0].color).toBe('#4CC38A');
+    expect(clampSize(2, MEMO_MARKER_RACK)).toBe(6);
+  });
+});

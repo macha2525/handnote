@@ -187,7 +187,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 
 /* ---- ペン立てと調整パネル ---- */
 .tb-pens { display: inline-flex; gap: 2px; align-items: center; }
-.tb-pen { width: 40px; padding: 0; display: grid; place-items: center; }
+.tb-pen { width: 36px; min-width: 36px; padding: 0; display: grid; place-items: center; }
 .tb-pen::after { content: ''; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.3); }
 .tb-pen.is-on::after { box-shadow: 0 0 0 2px var(--on-brass); }
 /* 蛍光ペン：ペン先の形（平たい四角）を半透明で */
@@ -224,3 +224,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 .toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* ---- 暗記用と赤シート ---- */
+.tb-label { font-size: 12px; letter-spacing: 0.1em; color: var(--on-glass-muted); padding: 0 2px 0 4px; }
+.tb-sheet.is-on { background: var(--danger-fill); color: #fff; }
+/* 赤シートの間は見る専用：書く道具を隠し、そこに「全部めくる」「全部隠す」を出す（道具バーの大きさを変えない） */
+.toolbar.is-sheet .tb-draw { display: none !important; }

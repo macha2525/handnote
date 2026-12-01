@@ -16,6 +16,8 @@ export interface RackDef {
   defaultSize: number;
   palette: { value: string; name: string }[];
   defaults(): Pen[];
+  /** 色を変えられない（暗記ペン・暗記マーカー） */
+  fixedColor?: boolean;
 }
 
 export const PEN_RACK: RackDef = {
@@ -53,6 +55,21 @@ export const HIGHLIGHTER_RACK: RackDef = {
   ],
 };
 
+/** 暗記ペン：赤シートで隠れる字。色はオレンジに固定 */
+export const MEMO_PEN_COLOR = '#E8742A';
+export const MEMO_PEN_RACK: RackDef = {
+  ...PEN_RACK, key: 'handnote.memoPen', idKey: 'handnote.memoPenId', max: 1, fixedColor: true,
+  palette: [{ value: MEMO_PEN_COLOR, name: 'オレンジ' }],
+  defaults: () => [{ id: 'mp', color: MEMO_PEN_COLOR, size: 2.5 }],
+};
+/** 暗記マーカー：赤シートで隠れる塗り。色は緑に固定 */
+export const MEMO_MARKER_COLOR = '#4CC38A';
+export const MEMO_MARKER_RACK: RackDef = {
+  ...HIGHLIGHTER_RACK, key: 'handnote.memoMarker', idKey: 'handnote.memoMarkerId', max: 1, fixedColor: true,
+  palette: [{ value: MEMO_MARKER_COLOR, name: '緑' }],
+  defaults: () => [{ id: 'mm', color: MEMO_MARKER_COLOR, size: 16 }],
+};
+
 // これまでの呼び方（ペン立て）
 export const MAX_PENS = PEN_RACK.max;
 export const SIZE_MIN = PEN_RACK.sizeMin;
@@ -78,7 +95,7 @@ export function parsePens(raw: string | null, rack: RackDef = PEN_RACK): Pen[] {
       .filter((p): p is Pen => !!p && typeof p.id === 'string' && typeof p.color === 'string' && HEX.test(p.color)
         && typeof p.size === 'number')
       .slice(0, rack.max)
-      .map(p => ({ id: p.id, color: p.color, size: clampSize(p.size, rack) }));
+      .map(p => ({ id: p.id, color: rack.fixedColor ? rack.palette[0].value : p.color, size: clampSize(p.size, rack) }));
     return pens.length ? pens : rack.defaults();
   } catch {
     return rack.defaults();
@@ -100,7 +117,7 @@ export function removePen(pens: Pen[], id: string): Pen[] {
 export function updatePen(pens: Pen[], id: string, change: Partial<Omit<Pen, 'id'>>, rack: RackDef = PEN_RACK): Pen[] {
   return pens.map(p => (p.id !== id ? p : {
     ...p,
-    color: change.color && HEX.test(change.color) ? change.color : p.color,
+    color: !rack.fixedColor && change.color && HEX.test(change.color) ? change.color : p.color,
     size: change.size !== undefined ? clampSize(change.size, rack) : p.size,
   }));
 }

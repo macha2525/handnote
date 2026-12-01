@@ -6,7 +6,8 @@ export type Background = 'plain' | 'ruled' | 'grid';
 /** ページ座標, 筆圧 p は 0..1 */
 export interface StrokePoint { x: number; y: number; p: number; }
 export type InkTool = 'pen' | 'highlighter';
-export interface Stroke { id: string; tool: InkTool; color: string; size: number; points: StrokePoint[]; }
+/** memo：暗記ペン・暗記マーカーの線（赤シートをオンにすると隠れる） */
+export interface Stroke { id: string; tool: InkTool; color: string; size: number; points: StrokePoint[]; memo?: true; }
 export type PageSource = { type: 'blank' } | { type: 'pdf'; pdfPage: number };
 export interface Page { id: string; source: PageSource; width: number; height: number; strokes: Stroke[]; }
 export interface Note { id: string; sectionId: string; title: string; background: Background; pdfId?: string; pages: Page[]; updatedAt: number; }

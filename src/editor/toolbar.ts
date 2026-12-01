@@ -1,11 +1,12 @@
 import { icon, type IconName } from '../ui/icons';
 import { HIGHLIGHTER_ALPHA } from '../ink/render';
 import {
-  addPen, HIGHLIGHTER_RACK, loadPenId, loadPens, PEN_RACK, removePen, savePenId, savePens, updatePen,
+  addPen, HIGHLIGHTER_RACK, loadPenId, loadPens, MEMO_MARKER_RACK, MEMO_PEN_RACK, PEN_RACK, removePen, savePenId,
+  savePens, updatePen,
   type Pen, type RackDef,
 } from './pens';
 
-export type Tool = 'pen' | 'highlighter' | 'eraser';
+export type Tool = 'pen' | 'highlighter' | 'memo-pen' | 'memo-marker' | 'eraser';
 
 export const ERASER_RADIUS = 10;
 
@@ -18,7 +19,10 @@ export interface ToolState {
   tool: Tool;
   penColor: string; penSize: number;
   hlColor: string; hlSize: number;
+  memoPenSize: number; memoMarkerSize: number;
   eraserMode: EraserMode;
+  /** 赤シートがオン（見る専用） */
+  sheet: boolean;
 }
 
 const ERASER_MODE_KEY = 'handnote.eraserMode';
@@ -28,8 +32,10 @@ function loadEraserMode(): EraserMode {
 function saveEraserMode(m: EraserMode): void {
   try { localStorage.setItem(ERASER_MODE_KEY, m); } catch { /* 保存できなくても動く */ }
 }
-type DrawTool = 'pen' | 'highlighter';
-const RACK_NAME: Record<DrawTool, string> = { pen: 'ペン', highlighter: '蛍光ペン' };
+type DrawTool = Exclude<Tool, 'eraser'>;
+const RACK_NAME: Record<DrawTool, string> = { pen: 'ペン', highlighter: '蛍光ペン', 'memo-pen': '暗記ペン', 'memo-marker': '暗記マーカー' };
+const RACK_DEF: Record<DrawTool, RackDef> = { pen: PEN_RACK, highlighter: HIGHLIGHTER_RACK, 'memo-pen': MEMO_PEN_RACK, 'memo-marker': MEMO_MARKER_RACK };
+const isMarker = (k: DrawTool) => k === 'highlighter' || k === 'memo-marker';
 
 /** 太さを、ボタンの中の印の大きさ（px）に */
 const dotSize = (size: number) => Math.round(5 + size * 2.4);
@@ -43,6 +49,8 @@ export interface Toolbar {
   setTitle(title: string): void;
   /** 消しゴム⇔直前のペン（または蛍光ペン）を切り替える。切り替え後の道具を返す */
   toggleEraser(): Tool;
+  /** 赤シートを切り替える */
+  setSheet(on: boolean): void;
 }
 
 function iconButton(name: IconName, title: string, onClick: () => void, cls = ''): HTMLButtonElement {
@@ -71,15 +79,19 @@ export function createToolbar(opts: {
   onImportPdf(file: File): void;
   /** 題名をタップしたとき（ノートの名前を変える） */
   onRename?(): void;
+  /** 赤シートのオン・オフ、全部めくる・全部隠す */
+  onSheet?(on: boolean): void;
+  onRevealAll?(): void;
+  onHideAll?(): void;
 }): Toolbar {
   // ペン立てと蛍光ペン立て。中身・選択中・ボタンの並びをそれぞれ持つ
   interface Rack { def: RackDef; list: Pen[]; id: string; el: HTMLElement; add: HTMLButtonElement; }
   const makeRack = (kind: DrawTool): Rack => {
-    const def = kind === 'pen' ? PEN_RACK : HIGHLIGHTER_RACK;
+    const def = RACK_DEF[kind];
     const list = loadPens(def);
     const saved = loadPenId(def);
     const el = document.createElement('span');
-    el.className = kind === 'pen' ? 'tb-pens' : 'tb-pens tb-hls';
+    el.className = 'tb-pens';
     const add = iconButton('plus', `${RACK_NAME[kind]}を増やす`, () => {
       const r = racks[kind];
       r.list = addPen(r.list, currentOf(kind), r.def);
@@ -89,14 +101,18 @@ export function createToolbar(opts: {
     }, 'tb-add');
     return { def, list, id: list.some(p => p.id === saved) ? saved! : list[0].id, el, add };
   };
-  const racks: Record<DrawTool, Rack> = { pen: makeRack('pen'), highlighter: makeRack('highlighter') };
+  const racks: Record<DrawTool, Rack> = {
+    pen: makeRack('pen'), highlighter: makeRack('highlighter'), 'memo-pen': makeRack('memo-pen'), 'memo-marker': makeRack('memo-marker'),
+  };
   const currentOf = (kind: DrawTool): Pen => racks[kind].list.find(p => p.id === racks[kind].id) ?? racks[kind].list[0];
 
   const state: ToolState = {
     tool: 'pen',
     penColor: currentOf('pen').color, penSize: currentOf('pen').size,
     hlColor: currentOf('highlighter').color, hlSize: currentOf('highlighter').size,
+    memoPenSize: currentOf('memo-pen').size, memoMarkerSize: currentOf('memo-marker').size,
     eraserMode: loadEraserMode(),
+    sheet: false,
   };
   const el = document.createElement('div');
   el.className = 'toolbar glass';
@@ -107,21 +123,23 @@ export function createToolbar(opts: {
   function renderRack(kind: DrawTool) {
     const r = racks[kind];
     r.el.replaceChildren(...r.list.map((p, i) => {
-      const b = button('', `${RACK_NAME[kind]}${i + 1}：太さ${sizeLabel(p.size)}`, () => {
+      const name = r.def.max === 1 ? RACK_NAME[kind] : `${RACK_NAME[kind]}${i + 1}`;
+      const b = button('', `${name}：太さ${sizeLabel(p.size)}`, () => {
         // 選んでいるものをもう一度タップしたら調整パネル
         if (state.tool === kind && p.id === r.id) {
           if (panel.hidden || panelKind !== kind) openPanel(kind); else closePanel();
           return;
         }
         choose(kind, p.id);
-      }, kind === 'pen' ? 'tb-pen' : 'tb-pen tb-hl');
+      }, isMarker(kind) ? 'tb-pen tb-hl' : 'tb-pen');
       b.style.setProperty('--swatch', p.color);
-      b.style.setProperty('--dot', `${kind === 'pen' ? dotSize(p.size) : hlSize(p.size)}px`);
+      b.style.setProperty('--dot', `${isMarker(kind) ? hlSize(p.size) : dotSize(p.size)}px`);
       b.dataset.id = p.id;
       b.classList.toggle('is-on', state.tool === kind && p.id === r.id);
       return b;
     }), r.add);
     r.add.hidden = r.list.length >= r.def.max;
+    if (r.def.max === 1) r.add.remove();
   }
   function choose(kind: DrawTool, id: string) {
     racks[kind].id = id;
@@ -201,6 +219,8 @@ export function createToolbar(opts: {
     const def = racks[kind].def;
     panel.setAttribute('aria-label', `${RACK_NAME[kind]}の調整`);
     slider.min = String(def.sizeMin); slider.max = String(def.sizeMax); slider.step = String(def.sizeStep);
+    swatches.hidden = !!def.fixedColor;
+    delBtn.hidden = !!def.fixedColor;
     delBtn.textContent = `この${RACK_NAME[kind]}を削除`;
     delBtn.title = delBtn.textContent;
     delBtn.setAttribute('aria-label', delBtn.textContent);
@@ -215,6 +235,22 @@ export function createToolbar(opts: {
   }
 
   const eraserBtn = button('消', '消しゴム（もう一度押すとペンに戻る）', () => toggleEraser());
+
+  // ---- 暗記用と赤シート ----
+  const memoLabel = document.createElement('span');
+  memoLabel.className = 'tb-label';
+  memoLabel.textContent = '暗記';
+  memoLabel.setAttribute('aria-hidden', 'true');
+  const sheetBtn = button('赤シート', '赤シート（暗記用の線を隠す）', () => setSheet(!state.sheet), 'tb-sheet');
+  const revealAll = button('全部めくる', '全部めくる', () => opts.onRevealAll?.());
+  const hideAll = button('全部隠す', '全部隠す', () => opts.onHideAll?.());
+  function setSheet(on: boolean) {
+    if (state.sheet === on) return;
+    state.sheet = on;
+    if (on) closePanel();
+    refresh();
+    opts.onSheet?.(on);
+  }
   const eraserBtns = ERASER_MODES.map(m => {
     const b = button(m.name, m.title, () => {
       state.eraserMode = m.value; saveEraserMode(m.value); select('eraser');
@@ -239,21 +275,33 @@ export function createToolbar(opts: {
   const importPdf = iconButton('pdf', 'PDFを取り込む', () => fileInput.click());
 
   const sep = () => { const s = document.createElement('span'); s.className = 'tb-sep'; return s; };
-  el.append(back, title, sep(), racks.pen.el, sep(), racks.highlighter.el, sep(), eraserBtn, ...eraserBtns,
-    sep(), undo, redo, sep(), addPage, importPdf, fileInput, panel);
+  // tb-draw：書く道具。赤シートの間は隠れる
+  const draw = <T extends HTMLElement>(e: T) => { e.classList.add('tb-draw'); return e; };
+  el.append(back, title, draw(sep()), draw(racks.pen.el), draw(sep()), draw(racks.highlighter.el), draw(sep()),
+    draw(memoLabel), draw(racks['memo-pen'].el), draw(racks['memo-marker'].el), draw(sep()), draw(eraserBtn),
+    ...eraserBtns.map(draw), sep(), undo, redo, sep(), addPage, importPdf, sep(),
+    sheetBtn, revealAll, hideAll, fileInput, panel);
 
   function refresh() {
     const pen = currentOf('pen'), hl = currentOf('highlighter');
     state.penColor = pen.color; state.penSize = pen.size;
     state.hlColor = hl.color; state.hlSize = hl.size;
-    renderRack('pen');
-    renderRack('highlighter');
+    state.memoPenSize = currentOf('memo-pen').size;
+    state.memoMarkerSize = currentOf('memo-marker').size;
+    for (const k of Object.keys(racks) as DrawTool[]) renderRack(k);
+    el.classList.toggle('is-sheet', state.sheet);
+    sheetBtn.classList.toggle('is-on', state.sheet);
+    revealAll.hidden = hideAll.hidden = !state.sheet;
     eraserBtn.classList.toggle('is-on', state.tool === 'eraser');
-    for (const b of eraserBtns) b.classList.toggle('is-on', state.tool === 'eraser' && b.dataset.value === state.eraserMode);
+    for (const b of eraserBtns) {
+      b.classList.toggle('is-on', state.tool === 'eraser' && b.dataset.value === state.eraserMode);
+      // 消しゴムの種類は、消しゴムを選んでいるときだけ出す（道具バーを1段に収めるため）
+      b.hidden = state.tool !== 'eraser';
+    }
     // パネル
     const cur = currentOf(panelKind);
     const palette = racks[panelKind].def.palette;
-    const isHl = panelKind === 'highlighter';
+    const isHl = isMarker(panelKind);
     previewPath.setAttribute('stroke', cur.color);
     previewPath.setAttribute('stroke-width', String(cur.size * (isHl ? 1 : 2)));
     previewPath.setAttribute('stroke-opacity', String(isHl ? HIGHLIGHTER_ALPHA : 1));
@@ -272,6 +320,8 @@ export function createToolbar(opts: {
     return state.tool;
   }
   function select(t: Tool) {
+    // 書く道具を選んだら、赤シートは自動でオフにする（オンの間は書けないため）
+    if (state.sheet) setSheet(false);
     if (t !== 'eraser') lastDrawTool = t;
     state.tool = t;
     if (t !== panelKind) closePanel();
@@ -283,6 +333,7 @@ export function createToolbar(opts: {
     el, state,
     setHistory(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
     toggleEraser,
+    setSheet,
     setTitle(t) { title.textContent = t; },
   };
 }
