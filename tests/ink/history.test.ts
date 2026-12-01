@@ -50,4 +50,12 @@ describe('history', () => {
     expect(h.peekRedo()).toBe(op);
     expect(h.redo(strokes)).toEqual(strokes);
   });
+
+  it('an images step also leaves the strokes alone', () => {
+    const h = new History();
+    const strokes = [s('a')];
+    h.push({ kind: 'images', before: [], after: [{ id: 'i', imageId: 'x', x: 0, y: 0, w: 10, h: 10 }] });
+    expect(h.undo(strokes)).toEqual(strokes);
+    expect(h.redo(strokes)).toEqual(strokes);
+  });
 });

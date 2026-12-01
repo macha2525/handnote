@@ -8,6 +8,7 @@ interface HandnoteDB extends DBSchema {
   sections: { key: string; value: Section; indexes: { notebookId: string } };
   notes: { key: string; value: Note; indexes: { sectionId: string } };
   pdfs: { key: string; value: { id: string; data: ArrayBuffer; type: string } };
+  images: { key: string; value: { id: string; data: ArrayBuffer; type: string } };
 }
 
 export class StorageFullError extends Error {
@@ -23,12 +24,16 @@ let dbPromise: Promise<IDBPDatabase<HandnoteDB>> | null = null;
 
 function db(): Promise<IDBPDatabase<HandnoteDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<HandnoteDB>(DB_NAME, 1, {
-      upgrade(d) {
-        d.createObjectStore('notebooks', { keyPath: 'id' });
-        d.createObjectStore('sections', { keyPath: 'id' }).createIndex('notebookId', 'notebookId');
-        d.createObjectStore('notes', { keyPath: 'id' }).createIndex('sectionId', 'sectionId');
-        d.createObjectStore('pdfs', { keyPath: 'id' });
+    // 版1：ノートとPDF。版2：貼り付けた画像の置き場を足す（前の版のデータはそのまま）
+    dbPromise = openDB<HandnoteDB>(DB_NAME, 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          d.createObjectStore('notebooks', { keyPath: 'id' });
+          d.createObjectStore('sections', { keyPath: 'id' }).createIndex('notebookId', 'notebookId');
+          d.createObjectStore('notes', { keyPath: 'id' }).createIndex('sectionId', 'sectionId');
+          d.createObjectStore('pdfs', { keyPath: 'id' });
+        }
+        if (oldVersion < 2) d.createObjectStore('images', { keyPath: 'id' });
       },
     });
   }
@@ -39,7 +44,7 @@ function isQuota(e: unknown): boolean {
   return e instanceof DOMException && (e.name === 'QuotaExceededError' || e.code === 22);
 }
 
-async function put<S extends 'notebooks' | 'sections' | 'notes' | 'pdfs'>(
+async function put<S extends 'notebooks' | 'sections' | 'notes' | 'pdfs' | 'images'>(
   store: S, value: HandnoteDB[S]['value'],
 ): Promise<void> {
   try {
@@ -75,14 +80,15 @@ export async function listNotes(sectionId: string): Promise<Note[]> {
   return all.sort((a, b) => a.updatedAt - b.updatedAt);
 }
 
-/** ノートを消す。取り込んだPDFも一緒に消す */
+/** ノートを消す。取り込んだPDFと、貼った画像も一緒に消す */
 export async function deleteNote(id: string): Promise<void> {
   const d = await db();
-  const tx = d.transaction(['notes', 'pdfs'], 'readwrite');
+  const tx = d.transaction(['notes', 'pdfs', 'images'], 'readwrite');
   const n = await tx.objectStore('notes').get(id);
   if (n) {
     await tx.objectStore('notes').delete(id);
     if (n.pdfId) await tx.objectStore('pdfs').delete(n.pdfId);
+    for (const p of n.pages) for (const im of p.images ?? []) await tx.objectStore('images').delete(im.imageId);
   }
   await tx.done;
 }
@@ -105,6 +111,21 @@ export async function putPdf(data: Blob): Promise<string> {
   await put('pdfs', { id, data: await blobBytes(data), type: data.type || 'application/pdf' });
   return id;
 }
+/** 貼り付けた画像を保存して id を返す */
+export async function putImage(data: Blob): Promise<string> {
+  const id = newId();
+  await putImageWithId(id, data);
+  return id;
+}
+export async function putImageWithId(id: string, data: Blob): Promise<void> {
+  await put('images', { id, data: await blobBytes(data), type: data.type || 'image/png' });
+}
+export async function deleteImage(id: string): Promise<void> { await (await db()).delete('images', id); }
+export async function getImage(id: string): Promise<Blob | undefined> {
+  const rec = await (await db()).get('images', id);
+  return rec ? new Blob([rec.data], { type: rec.type }) : undefined;
+}
+
 /** 読み込み用：決まった id で PDF を保存する（同じ id があれば置き換え） */
 export async function putPdfWithId(id: string, data: Blob): Promise<void> {
   await put('pdfs', { id, data: await blobBytes(data), type: data.type || 'application/pdf' });

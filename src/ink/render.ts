@@ -9,7 +9,8 @@ export const HIGHLIGHTER_ALPHA = 0.35;
 /** 赤シートの覆いの色（紙より少し濃い灰色） */
 export const COVER_COLOR = '#CDD3DE';
 
-function drawBackground(ctx: CanvasRenderingContext2D, page: Page, bg: Background): void {
+/** 紙と罫線（白紙ページ）。PDF のページは何もしない */
+export function drawBackground(ctx: CanvasRenderingContext2D, page: Page, bg: Background): void {
   if (page.source.type === 'pdf') return; // PDFは下のキャンバスに描かれている
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, page.width, page.height);
@@ -64,12 +65,13 @@ function drawCover(ctx: CanvasRenderingContext2D, c: Cover, strokes: Stroke[]): 
  * sheet（赤シートがオン）のときは、蛍光ペン→暗記ペン→覆い→ふつうのペンの順。ふつうの線は覆いの上に出る
  */
 export function drawPage(
-  ctx: CanvasRenderingContext2D, page: Page, background: Background, scale: number,
+  ctx: CanvasRenderingContext2D, page: Page, background: Background | null, scale: number,
   sheet?: { covers: Cover[]; revealed: Set<string> },
 ): void {
   ctx.save();
   ctx.scale(scale, scale);
-  drawBackground(ctx, page, background);
+  // background が null のときは紙を描かない（紙は一番下の層に描き、その上に画像を置くため）
+  if (background) drawBackground(ctx, page, background);
   for (const s of page.strokes) if (s.tool === 'highlighter') fillStroke(ctx, s);
   if (!sheet) {
     for (const s of page.strokes) if (s.tool !== 'highlighter') fillStroke(ctx, s);

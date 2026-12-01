@@ -4,6 +4,7 @@ import {
   saveNotebook, saveSection, saveNote, putPdf, getPdf, listNotebooks, listSections, listNotes, getNote, _resetForTests,
 } from '../../src/storage/db';
 import { exportNotebooks, readBackup, importNotebook, backupFileName, BackupError } from '../../src/storage/backup';
+import { putImage, getImage } from '../../src/storage/db';
 import type { Note } from '../../src/model/types';
 
 async function seed() {
@@ -91,5 +92,26 @@ describe('backup', () => {
     const d = new Date(2026, 11, 1);
     expect(backupFileName(null, d)).toBe('handnote_全部_2026-12-01.zip');
     expect(backupFileName('統計/学:入門?', d)).toBe('handnote_統計_学_入門__2026-12-01.zip');
+  });
+
+  it('carries pasted images, and gives a copied notebook its own images', async () => {
+    await seed();
+    const imgId = await putImage(new Blob([new Uint8Array([9, 9, 9])], { type: 'image/jpeg' }));
+    const n = (await getNote('n2'))!;
+    n.pages[0].images = [{ id: 'pi', imageId: imgId, x: 10, y: 10, w: 200, h: 100 }];
+    await saveNote(n);
+    const blob = await exportNotebooks(['nb2']);
+    await _resetForTests();
+    const b = await readBackup(blob);
+    await importNotebook(b, b.entries[0], 'replace');
+    const back = await getImage(imgId);
+    expect(back?.type).toBe('image/jpeg');
+    expect(new Uint8Array(await back!.arrayBuffer())).toEqual(new Uint8Array([9, 9, 9]));
+    const copyId = await importNotebook(b, b.entries[0], 'copy');
+    const secs = await listSections(copyId);
+    const copied = (await listNotes(secs[0].id))[0];
+    const newImg = copied.pages[0].images![0].imageId;
+    expect(newImg).not.toBe(imgId);
+    expect(await getImage(newImg)).toBeDefined();
   });
 });

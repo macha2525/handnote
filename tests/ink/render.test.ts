@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { drawPage, COVER_COLOR } from '../../src/ink/render';
+import { drawPage, drawBackground, COVER_COLOR } from '../../src/ink/render';
 import { memoCovers } from '../../src/ink/memo';
 import type { Page } from '../../src/model/types';
 
@@ -57,5 +57,15 @@ describe('drawPage', () => {
     const again = mockCtx();
     drawPage(again.ctx, page, 'plain', 1, { covers, revealed: new Set(covers.map(c => c.id)) });
     expect(again.calls.filter(c => (c.op === 'fill' || c.op === 'fillRect') && c.fillStyle === COVER_COLOR)).toHaveLength(0);
+  });
+
+  it('with no background, the ink layer does not paint the paper (so images below stay visible)', () => {
+    const page: Page = { id: 'p', source: { type: 'blank' }, width: 595, height: 842, strokes: [] };
+    const { ctx, calls } = mockCtx();
+    drawPage(ctx, page, null, 1);
+    expect(calls.filter(c => c.op === 'fillRect')).toHaveLength(0);
+    const bg = mockCtx();
+    drawBackground(bg.ctx, page, 'ruled');
+    expect(bg.calls.some(c => c.op === 'fillRect')).toBe(true);
   });
 });

@@ -12,6 +12,10 @@ export interface TextLayer {
   blur(): void;
   /** 箱がページからはみ出していれば、続きを次のページへ送る */
   reflow(id: string): void;
+  /** 何もない所のタップで、新しい箱を作る */
+  createAt(clientX: number, clientY: number): void;
+  /** 入力中の箱があるか */
+  isEditing(): boolean;
   destroy(): void;
 }
 
@@ -97,22 +101,17 @@ export function createTextLayer(o: TextLayerOptions): TextLayer {
   el.append(bar);
 
   // ---- 何もないところをタップ → 新しい箱 ----
-  // 触れた瞬間に入力中だったか（このあと入力欄のフォーカスが外れるので、先に覚えておく）
-  let wasEditing = false;
-  el.addEventListener('pointerdown', () => { wasEditing = focusedId !== null; }, true);
-  el.addEventListener('click', e => {
-    if (!o.active() || e.target !== el) return;
-    // 入力中に外をタップしたときは、入力の終了だけ（新しい箱は作らない）
-    if (wasEditing || focusedId) { wasEditing = false; blur(); return; }
+  /** 何もない所をタップした：その場所に新しい箱を作って打ち始める */
+  function createAt(clientX: number, clientY: number) {
+    const page = o.page();
+    if (!page || !o.active()) return;
     const r = el.getBoundingClientRect();
     const s = o.scale();
-    const page = o.page();
-    if (!page) return;
-    const b = newTextBox((e.clientX - r.left) / s, (e.clientY - r.top) / s - TEXT_PT.m * 0.75, page.width);
+    const b = newTextBox((clientX - r.left) / s, (clientY - r.top) / s - TEXT_PT.m * 0.75, page.width);
     o.setTexts([...texts(), b], null); // 入力を確定したときに1手として記録する
     render();
     focus(b.id);
-  });
+  }
 
   function make(t: TextBox) {
     const box = document.createElement('div');
@@ -283,7 +282,8 @@ export function createTextLayer(o: TextLayerOptions): TextLayer {
 
   render();
   return {
-    el, render, focus, blur,
+    el, render, focus, blur, createAt,
+    isEditing: () => focusedId !== null,
     reflow(id: string) { render(); const n = nodes.get(id); if (n) checkOverflow(id, n.ta); },
     destroy() { blur(); el.remove(); nodes.clear(); },
   };

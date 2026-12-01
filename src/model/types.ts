@@ -15,7 +15,12 @@ export interface TextBox {
   id: string; x: number; y: number; w: number; text: string;
   size: TextSize; color: string; bold: boolean; from?: string;
 }
-export interface Page { id: string; source: PageSource; width: number; height: number; strokes: Stroke[]; texts?: TextBox[]; }
+/** 貼り付けた画像（ページ座標, pt）。imageId は IndexedDB の images の id */
+export interface PageImage { id: string; imageId: string; x: number; y: number; w: number; h: number; }
+export interface Page {
+  id: string; source: PageSource; width: number; height: number; strokes: Stroke[];
+  texts?: TextBox[]; images?: PageImage[];
+}
 export interface Note { id: string; sectionId: string; title: string; background: Background; pdfId?: string; pages: Page[]; updatedAt: number; }
 
 /** 白紙ページの大きさ（A4相当, pt） */

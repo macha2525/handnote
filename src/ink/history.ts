@@ -1,20 +1,22 @@
-import type { Stroke, TextBox } from '../model/types';
+import type { PageImage, Stroke, TextBox } from '../model/types';
 
 /** replace：消しゴム1回ぶん。ページの線を前後まるごと覚えるので、取り消しても重なり順が変わらない */
 export type InkOp = { kind: 'add'; stroke: Stroke } | { kind: 'replace'; before: Stroke[]; after: Stroke[] }
   /** 文字の箱の操作。線には触れず、編集画面が before / after を page.texts に戻す */
-  | { kind: 'texts'; before: TextBox[]; after: TextBox[] };
+  | { kind: 'texts'; before: TextBox[]; after: TextBox[] }
+  /** 貼った画像の操作。同じく編集画面が page.images に戻す */
+  | { kind: 'images'; before: PageImage[]; after: PageImage[] };
 
 const LIMIT = 200;
 
 function apply(op: InkOp, strokes: Stroke[]): Stroke[] {
   if (op.kind === 'add') return [...strokes, op.stroke];
-  if (op.kind === 'texts') return strokes;
+  if (op.kind === 'texts' || op.kind === 'images') return strokes;
   return [...op.after];
 }
 function revert(op: InkOp, strokes: Stroke[]): Stroke[] {
   if (op.kind === 'add') return strokes.filter(s => s.id !== op.stroke.id);
-  if (op.kind === 'texts') return strokes;
+  if (op.kind === 'texts' || op.kind === 'images') return strokes;
   return [...op.before];
 }
 

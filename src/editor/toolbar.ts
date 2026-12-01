@@ -51,6 +51,8 @@ export interface Toolbar {
   toggleEraser(): Tool;
   /** 赤シートを切り替える */
   setSheet(on: boolean): void;
+  /** 道具を選ぶ */
+  select(t: Tool): void;
 }
 
 function iconButton(name: IconName, title: string, onClick: () => void, cls = ''): HTMLButtonElement {
@@ -85,6 +87,9 @@ export function createToolbar(opts: {
   onHideAll?(): void;
   /** 道具が変わったとき */
   onToolChange?(tool: Tool): void;
+  /** 画像：コピーした画像を貼る / ファイルを選んだ */
+  onPasteImage?(): void;
+  onPickImage?(file: File): void;
 }): Toolbar {
   // ペン立てと蛍光ペン立て。中身・選択中・ボタンの並びをそれぞれ持つ
   interface Rack { def: RackDef; list: Pen[]; id: string; el: HTMLElement; add: HTMLButtonElement; }
@@ -237,7 +242,24 @@ export function createToolbar(opts: {
   }
 
   const eraserBtn = button('消', '消しゴム（もう一度押すとペンに戻る）', () => toggleEraser());
-  const textBtn = iconButton('text', '文字（ページをタップして打つ）', () => select('text'), 'tb-text');
+  const textBtn = iconButton('text', '文字と画像（ページをタップして打つ・画像を貼る）', () => select('text'), 'tb-text');
+  // 「文字と画像」を選んでいる間だけ、Tの下に画像の入れ方を浮かべて出す
+  const imageMenu = document.createElement('div');
+  imageMenu.className = 'erase-modes image-menu glass';
+  const imageInput = document.createElement('input');
+  imageInput.type = 'file';
+  imageInput.accept = 'image/*';
+  imageInput.hidden = true;
+  imageInput.addEventListener('change', () => {
+    const f = imageInput.files?.[0];
+    imageInput.value = '';
+    if (f) opts.onPickImage?.(f);
+  });
+  imageMenu.append(
+    button('画像を貼る', 'コピーした画像を貼る', () => opts.onPasteImage?.()),
+    button('写真・ファイルから', '写真・ファイルから画像を選ぶ', () => imageInput.click()),
+    imageInput,
+  );
 
   // ---- 暗記用と赤シート ----
   const memoLabel = document.createElement('span');
@@ -287,7 +309,7 @@ export function createToolbar(opts: {
   const draw = <T extends HTMLElement>(e: T) => { e.classList.add('tb-draw'); return e; };
   el.append(back, title, draw(sep()), draw(racks.pen.el), draw(sep()), draw(racks.highlighter.el), draw(sep()),
     draw(memoLabel), draw(racks['memo-pen'].el), draw(racks['memo-marker'].el), draw(sep()), draw(textBtn), draw(eraserBtn),
-    eraseModes, sep(), undo, redo, sep(), addPage, importPdf, sep(),
+    eraseModes, imageMenu, sep(), undo, redo, sep(), addPage, importPdf, sep(),
     sheetBtn, revealAll, hideAll, fileInput, panel);
 
   function refresh() {
@@ -305,6 +327,8 @@ export function createToolbar(opts: {
     for (const b of eraserBtns) b.classList.toggle('is-on', state.tool === 'eraser' && b.dataset.value === state.eraserMode);
     eraseModes.hidden = state.tool !== 'eraser' || state.sheet;
     if (!eraseModes.hidden) eraseModes.style.left = `${eraserBtn.offsetLeft}px`;
+    imageMenu.hidden = state.tool !== 'text' || state.sheet;
+    if (!imageMenu.hidden) imageMenu.style.left = `${textBtn.offsetLeft}px`;
     // パネル
     const cur = currentOf(panelKind);
     const palette = racks[panelKind].def.palette;
@@ -342,6 +366,7 @@ export function createToolbar(opts: {
     setHistory(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
     toggleEraser,
     setSheet,
+    select,
     setTitle(t) { title.textContent = t; },
   };
 }

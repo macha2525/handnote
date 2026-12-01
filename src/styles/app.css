@@ -232,8 +232,11 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .toolbar.is-sheet .tb-draw { display: none !important; }
 
 /* ---- 文字の箱 ---- */
-.layer.text { pointer-events: none; }
-.layer.text.is-active { pointer-events: auto; cursor: text; }
+.layer.text, .layer.images { pointer-events: none; }
+/* 何もない所のタップは編集画面がまとめて受ける。箱・バー・画像だけが操作を受ける */
+.layer.text.is-active .tbox, .layer.text.is-active .text-bar { pointer-events: auto; }
+.layer.images.is-active .pimg, .layer.images .image-delete { pointer-events: auto; }
+.editor .page.is-arranging { cursor: text; }
 .tbox { position: absolute; border-radius: 4px; }
 .tbox-text {
   display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; overflow: hidden;
@@ -262,3 +265,16 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 /* 消しゴムの種類：「消」の下に浮かぶ小さな札 */
 .erase-modes { position: absolute; top: calc(100% + 8px); z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 22px; }
 .erase-modes .tb-btn { min-height: 34px; }
+
+/* ---- 貼った画像 ---- */
+.pimg { position: absolute; }
+.pimg img { display: block; width: 100%; height: 100%; object-fit: fill; -webkit-user-drag: none; user-select: none; }
+.layer.images.is-active .pimg { cursor: move; touch-action: none; }
+.pimg.is-selected { outline: 2px solid var(--brass); outline-offset: 2px; }
+.pimg-handle { display: none; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--brass); border: 2px solid #fff; touch-action: none; box-shadow: 0 2px 6px rgb(0 0 0 / 0.3); }
+.pimg.is-selected .pimg-handle { display: block; }
+.pimg-handle.nw { left: -11px; top: -11px; cursor: nwse-resize; }
+.pimg-handle.ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.pimg-handle.sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
+.pimg-handle.se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.image-delete { position: absolute; z-index: 5; min-height: 34px; padding: 0 14px; border-radius: 17px; }
